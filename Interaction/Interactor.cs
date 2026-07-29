@@ -1,34 +1,45 @@
 using UnityEngine;
 using TMPro;
-using System;
 
 public class Interactor : MonoBehaviour
 {
-    [SerializeField] GameObject interactPrompt;
-    [SerializeField] TextMeshProUGUI interactText;
-    [SerializeField] float maxRange = 100f;
-    [SerializeField] LayerMask ignoreRaycast;
+    [SerializeField] private GameObject interactPrompt;
+    [SerializeField] private TextMeshProUGUI interactText;
+    [SerializeField] private float maxRange = 100f;
+    [SerializeField] private LayerMask ignoreRaycast;
 
-    void Update()
+    private IInteractable currentInteractable;
+
+    private void Update()
     {
-        string text = "";
+        string prompt = "";
 
-        if (Physics.Raycast(transform.position, transform.forward, out RaycastHit hit, maxRange, ~ignoreRaycast))
+        IInteractable newInteractable = GetInteractable(out RaycastHit hit);
+
+        if (newInteractable != currentInteractable)
         {
-            if (hit.collider.TryGetComponent<IInteractable>(out var interactable))
-            {
-                text = interactable.LookingAt(hit, this);
-            }
+            currentInteractable?.LookAway(this);
+            currentInteractable = newInteractable;
         }
 
-        if (!string.IsNullOrWhiteSpace(text))
-        {
-            interactPrompt.SetActive(true);
-            interactText.text = text;
-        }
-        else
-        {
-            interactPrompt.SetActive(false);
-        }
+        if (currentInteractable != null)
+            prompt = currentInteractable.LookingAt(hit, this);
+
+        interactPrompt.SetActive(!string.IsNullOrWhiteSpace(prompt));
+
+        if (interactPrompt.activeSelf)
+            interactText.text = prompt;
     }
+
+    private IInteractable GetInteractable(out RaycastHit hit)
+    {
+        if (Physics.Raycast(transform.position, transform.forward, out hit, maxRange, ~ignoreRaycast) &&
+            hit.collider.TryGetComponent(out IInteractable interactable))
+        {
+            return interactable;
+        }
+
+        return null;
+    }
+
 }

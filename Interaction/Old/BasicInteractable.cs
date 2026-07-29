@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.Events;
 
-public class OldBasicInteractable : MonoBehaviour, IInteractable
+public class BasicInteractable : MonoBehaviour, IInteractable
 {
     [field: SerializeField] public UnityEvent OnInteract { get; set; }
     [field: SerializeField] public KeyCode Key { get; set; } = KeyCode.E;
@@ -35,5 +35,10 @@ public class OldBasicInteractable : MonoBehaviour, IInteractable
     void Update()
     {
         timeSinceInteraction += Time.deltaTime;
+    }
+
+    public void LookAway(Interactor interactor)
+    {
+        
     }
 }

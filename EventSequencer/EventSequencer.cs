@@ -7,10 +7,11 @@ public class EventSequencer : MonoBehaviour
 {
     [SerializeField] EventStep[] steps;
     [field: SerializeField] public bool IsLooping {get; set;}
-    [field: SerializeField] public bool DontContinueToNext {get; set;}
+    [field: SerializeField] public bool Paused {get; set;}
 
     Coroutine sequenceCoroutine;
     bool sequenceRunning;
+    int currentIndex;
 
     public void StartSequence()
     {
@@ -37,21 +38,34 @@ public class EventSequencer : MonoBehaviour
 
         do
         {
-            foreach(EventStep step in steps)
+            currentIndex = 0;
+            while(currentIndex < steps.Length)
             {
+                EventStep step = steps[currentIndex];
+
                 step.action?.Invoke();
 
                 if (step.delayAfterEvent > 0)
                     yield return new WaitForSeconds(step.delayAfterEvent);
 
-                if (DontContinueToNext)
-                yield return new WaitUntil(() => !DontContinueToNext);
+                if(step.paused)
+                    yield return new WaitUntil(() => !step.paused);
+
+                if (Paused)
+                    yield return new WaitUntil(() => !Paused);
 
                 yield return null; // PREVENTS FREEZE
+
+                currentIndex++;
             }
         } while (IsLooping);
 
         sequenceRunning = false;
+    }
+
+    public void UnpauseCurrent()
+    {
+        steps[currentIndex].paused = false;
     }
 }
 
@@ -60,4 +74,5 @@ public class EventStep
 {
     public UnityEvent action;  
     public float delayAfterEvent;
+    public bool paused;
 }
