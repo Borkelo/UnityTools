@@ -1,89 +1,129 @@
 using UnityEngine;
-using System.Text.RegularExpressions;
 using UnityEngine.InputSystem;
 
 public abstract class Interactable : MonoBehaviour, IInteractable
 { 
     [field: SerializeField] public InputActionReference Input { get; set; }
     [field: SerializeField] public float InteractRange { get; set; } = 2f;
-    [field: SerializeField] public string InteractText { get; set; } = "[E] Interact";
+
+    [field: SerializeField] public string InteractText { get; set; } = "{input} Interact";
     [field: SerializeField] public string CantInteractText { get; set; }
     [field: SerializeField] public string CooldownText { get; set; } = "{time}";
+
     [field: SerializeField] public bool CanInteract { get; set; } = true;
     [field: SerializeField] public bool Continuous { get; set; }
     [field: SerializeField] public bool FailContinuous { get; set; }
-    [field: SerializeField] public float Cooldown { get; set; } = 0f;
 
-    float timeOfLastInteraction = Mathf.NegativeInfinity;
+    [field: SerializeField] public float Cooldown { get; set; }
+
+    public float CooldownProgress => Mathf.Clamp((Time.time - lastInteractionTime) / Cooldown, 0f , 1f);
+
+    private float lastInteractionTime = Mathf.NegativeInfinity;
+
+    private bool wasLookingAt;
+    private bool wasLookingAtInRange;
+
 
     public string LookingAt(RaycastHit hit, Interactor interactor)
     {
-        if (hit.distance > InteractRange || !enabled)
+        if (!enabled)
             return "";
 
-        bool isPressed = Input.action.IsPressed();
-        bool wasPressedThisFrame = Input.action.WasPressedThisFrame(); 
+        bool inRange = hit.distance <= InteractRange;
 
-        bool failInteract = FailContinuous 
-                ? isPressed
-                : wasPressedThisFrame;
+        HandleLookState(hit, interactor, inRange);
+
+        if (!inRange)
+            return "";
+
+        bool pressed = Input.action.IsPressed();
+        bool pressedThisFrame = Input.action.WasPressedThisFrame();
+
+        bool failInteract = FailContinuous ? pressed : pressedThisFrame;
 
         if (!CanInteract)
         {
-            if(failInteract)
+            if (failInteract)
                 OnInteractFail(hit, interactor);
 
-            return CantInteractText;
+            return InteractTextFormatter.FormatInteractText(CantInteractText, Input);
         }
-            
-        float timeSinceLastInteraction = Time.time - timeOfLastInteraction;
 
-        if (timeSinceLastInteraction < Cooldown)
+        float remainingCooldown = Cooldown - (Time.time - lastInteractionTime);
+
+        if (remainingCooldown > 0)
         {
-            if(failInteract)
+            if (failInteract)
                 OnInteractFail(hit, interactor);
 
-            float countdown = Cooldown - timeSinceLastInteraction;
-            return FormatCooldownText(CooldownText, countdown);
+            return InteractTextFormatter.FormatInteractText(CooldownText, Input, remainingCooldown);
         }
-            
-        bool interact = Continuous 
-                ? isPressed
-                : wasPressedThisFrame;
+
+        bool interact = Continuous ? pressed : pressedThisFrame;
 
         if (interact)
         {
-            timeOfLastInteraction = Time.time;
+            lastInteractionTime = Time.time;
             OnInteract(hit, interactor);
         }
 
-        return InteractText;
+        return InteractTextFormatter.FormatInteractText(InteractText, Input);
     }
 
-    protected abstract void OnInteract(RaycastHit hit, Interactor interactor);
 
-    protected abstract void OnInteractFail(RaycastHit hit, Interactor interactor);
-  
-
-    private static readonly Regex TimeRegex = new(@"\{time(?::([^}]+))?\}");
-    public static string FormatCooldownText(string text, float time)
+    void HandleLookState(RaycastHit hit, Interactor interactor, bool inRange)
     {
-        return TimeRegex.Replace(
-            text,
-            match =>
+        if (!wasLookingAt)
+        {
+            wasLookingAt = true;
+            OnLookAt(hit, interactor);
+        }
+
+        OnLookAtUpdate(hit, interactor);
+
+        if (inRange)
+        {
+            if (!wasLookingAtInRange)
             {
-                string format = match.Groups[1].Success
-                    ? match.Groups[1].Value
-                    : "F0";
+                wasLookingAtInRange = true;
+                OnLookAtInRange(hit, interactor);
+            }
 
-                if (format.StartsWith("F") && int.TryParse(format[1..], out int decimals))
-                {
-                    float multiplier = Mathf.Pow(10f, decimals);
-                    time = Mathf.Ceil(time * multiplier) / multiplier;
-                }
-
-                return time.ToString(format);
-            }            
-        );
+            OnLookAtInRangeUpdate(hit, interactor);
+        }
+        else if (wasLookingAtInRange)
+        {
+            wasLookingAtInRange = false;
+            OnLookAwayInRange(interactor);
+        }
     }
+
+
+    // Called by Interactor when ray no longer hits this object
+    public void LookAway(Interactor interactor)
+    {
+         if (!wasLookingAt)
+            return;
+
+        if (wasLookingAtInRange)
+        {
+            wasLookingAtInRange = false;
+            OnLookAwayInRange(interactor);
+        }
+
+        wasLookingAt = false;
+        OnLookAway(interactor);
+    }
+
+
+    protected virtual void OnInteract(RaycastHit hit, Interactor interactor) { }
+    protected virtual void OnInteractFail(RaycastHit hit, Interactor interactor) { }
+
+    protected virtual void OnLookAt(RaycastHit hit, Interactor interactor) { }
+    protected virtual void OnLookAtUpdate(RaycastHit hit, Interactor interactor) { }
+    protected virtual void OnLookAway(Interactor interactor) { }
+
+    protected virtual void OnLookAtInRange(RaycastHit hit, Interactor interactor) { }
+    protected virtual void OnLookAtInRangeUpdate(RaycastHit hit, Interactor interactor) { }
+    protected virtual void OnLookAwayInRange(Interactor interactor) { }
 }

@@ -31,7 +31,7 @@ public abstract class MultiInteractable<TInteraction> : MonoBehaviour, IInteract
             if (!string.IsNullOrWhiteSpace(CooldownText))
             {
                 float countdown = Cooldown - globalTimeSinceLastInteraction;
-                return Interactable.FormatCooldownText(CooldownText, countdown);
+                return InteractTextFormatter.FormatInteractText(CooldownText, null, countdown);
             }       
             return "";
         }
@@ -74,7 +74,7 @@ public abstract class MultiInteractable<TInteraction> : MonoBehaviour, IInteract
                 if (!string.IsNullOrWhiteSpace(interaction.cooldownText))
                 {
                     float countdown = interaction.cooldown - timeSinceLastInteraction;
-                    interactText += $"{Interactable.FormatCooldownText(interaction.cooldownText, countdown)}\n";
+                    interactText += $"{InteractTextFormatter.FormatInteractText(interaction.cooldownText, interaction.input, countdown)}\n";
                 }         
                 continue;
             }
@@ -112,6 +112,11 @@ public abstract class MultiInteractable<TInteraction> : MonoBehaviour, IInteract
     public void ToggleCanInteract(int index)
     {
         interactions[index].canInteract = !interactions[index].canInteract;
+    }
+
+    public void LookAway(Interactor interactor)
+    {
+        
     }
 }
 

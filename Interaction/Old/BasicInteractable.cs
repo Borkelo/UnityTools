@@ -36,4 +36,9 @@ public class BasicInteractable : MonoBehaviour, IInteractable
     {
         timeSinceInteraction += Time.deltaTime;
     }
+
+    public void LookAway(Interactor interactor)
+    {
+        
+    }
 }
