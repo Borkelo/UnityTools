@@ -1,4 +1,3 @@
-using System.Collections;
 using UnityEngine;
 
 public class Door : Interactable
@@ -6,25 +5,25 @@ public class Door : Interactable
     [Header("Door")]
     [SerializeField] Transform hinge;
     [SerializeField] float openAngle = 90f;
-    [SerializeField] float openTime = 1f;
+    [SerializeField] float openSpeed = 180f; // Degrees per second
     [SerializeField] bool isOpen;
     [SerializeField] bool isTwoWay;
-    [SerializeField] string openText, closeText;
+    [SerializeField] bool allowReverseWhileMoving = true;
 
-    bool isTransitioning;
+    [SerializeField] string openText = "{input} Open";
+    [SerializeField] string closeText = "{input} Close";
 
     Quaternion closedRotation;
     Quaternion openRotation;
+    Quaternion targetRotation;
+
+    float currentOpenAngle;
+
+    bool isMoving;
 
     void Awake()
     {
         closedRotation = hinge.localRotation;
-
-        if (isOpen)
-        {
-            openRotation = closedRotation * Quaternion.Euler(0f, openAngle, 0f);
-            hinge.localRotation = openRotation;
-        }
 
         if (string.IsNullOrWhiteSpace(openText) || string.IsNullOrWhiteSpace(closeText))
         {
@@ -32,59 +31,93 @@ public class Door : Interactable
             closeText = base.InteractText;
         }
 
+        if (isOpen)
+        {
+            openRotation = closedRotation * Quaternion.Euler(0f, openAngle, 0f);
+            hinge.localRotation = openRotation;
+            targetRotation = openRotation;
+        }
+        else
+        {
+            hinge.localRotation = closedRotation;
+            targetRotation = closedRotation;
+        }
+
         base.InteractText = isOpen ? closeText : openText;
     }
 
+    void Update()
+    {
+        if (!isMoving)
+            return;
+
+        hinge.localRotation = Quaternion.RotateTowards(
+            hinge.localRotation,
+            targetRotation,
+            openSpeed * Time.deltaTime);
+
+        if (hinge.localRotation == targetRotation)
+        {
+            hinge.localRotation = targetRotation;
+            isMoving = false;
+
+            isOpen = targetRotation != closedRotation;           
+        }
+    }
 
     protected override void OnInteract(RaycastHit hit, Interactor interactor)
     {
-        if (isTransitioning)
+        if (isMoving && !allowReverseWhileMoving)
             return;
+
+        if (isMoving)
+        {
+            if (targetRotation == closedRotation)
+            {
+                SetOpenTarget(interactor);
+            }
+            else
+            {
+                SetClosedTarget();
+            }
+
+            return;
+        }
 
         if (isOpen)
-        {
-            StartCoroutine(Transition(closedRotation));
-            return;
-        }
-
-        float angle = openAngle;
-
-        if (isTwoWay)
-        {
-            Vector3 directionToPlayer = interactor.transform.position - hinge.position;
-
-            if (Vector3.Dot(hinge.forward, directionToPlayer) < 0f)
-                angle = -angle;
-        }
-
-        openRotation = closedRotation * Quaternion.Euler(0f, angle, 0f);
-
-        StartCoroutine(Transition(openRotation));
+            SetClosedTarget();
+        else
+            SetOpenTarget(interactor);
     }
 
-    protected override void OnInteractFail(RaycastHit hit, Interactor interactor){}
-
-    IEnumerator Transition(Quaternion targetRotation)
+    void SetClosedTarget()
     {
-        isTransitioning = true;
+        targetRotation = closedRotation;
+        isMoving = true;
 
-        Quaternion startRotation = hinge.localRotation;
-        float timer = 0f;
+        base.InteractText = openText;
+    }
 
-        while (timer < openTime)
+    void SetOpenTarget(Interactor interactor)
+    {
+        if (!isMoving && !isOpen)
         {
-            timer += Time.deltaTime;
+            currentOpenAngle = openAngle;
 
-            hinge.localRotation = Quaternion.Lerp(startRotation, targetRotation, timer / openTime);
+            if (isTwoWay)
+            {
+                Vector3 directionToPlayer = interactor.transform.position - hinge.position;
 
-            yield return null;
+                if (Vector3.Dot(hinge.forward, directionToPlayer) < 0f)
+                    currentOpenAngle = -currentOpenAngle;
+            }
         }
 
-        hinge.localRotation = targetRotation;
+        openRotation = closedRotation * Quaternion.Euler(0f, currentOpenAngle, 0f);
 
-        isOpen = !isOpen;
-        isTransitioning = false;
+        targetRotation = openRotation;
+        isMoving = true;
 
-        base.InteractText = isOpen ? closeText : openText;
+        base.InteractText = closeText;
     }
 }
